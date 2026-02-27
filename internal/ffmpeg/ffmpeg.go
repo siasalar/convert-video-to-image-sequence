@@ -206,6 +206,28 @@ func ExtractFrames(ctx context.Context, req *model.ConvertRequest, info *model.V
 	}
 }
 
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// uniquePrefix returns a prefix that won't collide with existing files in dir.
+// If dir already contains files starting with "frame_", it tries "frame (1)_", "frame (2)_", etc.
+func uniquePrefix(dir, prefix, ext string) string {
+	// Check if any file matching this prefix exists
+	pattern := filepath.Join(dir, prefix+"_*")
+	if matches, _ := filepath.Glob(pattern); len(matches) == 0 {
+		return prefix
+	}
+	for i := 1; ; i++ {
+		candidate := fmt.Sprintf("%s (%d)", prefix, i)
+		pattern = filepath.Join(dir, candidate+"_*")
+		if matches, _ := filepath.Glob(pattern); len(matches) == 0 {
+			return candidate
+		}
+	}
+}
+
 func extractImages(ctx context.Context, req *model.ConvertRequest, startTime, endTime, fps float64, totalFrames int, progressFn func(model.ProgressEvent)) error {
 	prefix := req.Prefix
 	if prefix == "" {
@@ -217,6 +239,7 @@ func extractImages(ctx context.Context, req *model.ConvertRequest, startTime, en
 		ext = "jpg"
 	}
 
+	prefix = uniquePrefix(req.OutputDir, prefix, ext)
 	outputPattern := filepath.Join(req.OutputDir, fmt.Sprintf("%s_%%06d.%s", prefix, ext))
 
 	// Build video filter chain
@@ -271,7 +294,11 @@ func extractGIF(ctx context.Context, req *model.ConvertRequest, startTime, endTi
 	if prefix == "" {
 		prefix = "output"
 	}
+	// Find a unique name if the file already exists
 	outputPath := filepath.Join(req.OutputDir, prefix+".gif")
+	for i := 1; fileExists(outputPath); i++ {
+		outputPath = filepath.Join(req.OutputDir, fmt.Sprintf("%s (%d).gif", prefix, i))
+	}
 
 	scaleW := -1
 	if req.Width > 0 {
