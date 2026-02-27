@@ -21,8 +21,8 @@ A fast, cross-platform web application for converting video files to image seque
 ## Quick Start
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/Convert-Video-To-Image-Sequence.git
-cd Convert-Video-To-Image-Sequence
+git clone https://github.com/siasalar/convert-video-to-image-sequence.git
+cd convert-video-to-image-sequence
 make run
 ```
 
@@ -45,7 +45,15 @@ You only need **Make** and a supported package manager:
 | **Linux** | Pre-installed | `apt`, `dnf`, `pacman`, `apk`, or `zypper` |
 | **Windows** | Install via `choco install make` or use Git Bash | `winget` (built-in) or [Chocolatey](https://chocolatey.org/) |
 
-### Without Make
+### Windows without Make
+
+If you're on Windows and don't have `make` or Git Bash, use the included batch files:
+
+```cmd
+run.bat
+```
+
+### Without Make (manual)
 
 If you already have Go and FFmpeg installed:
 

@@ -5,6 +5,8 @@
 
 set -e
 
+MIN_GO_VERSION="1.22"
+
 # ── Colors ──────────────────────────────────────────────────────────
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -204,6 +206,20 @@ install_ffmpeg() {
     esac
 }
 
+# ── Version comparison helper ─────────────────────────────────────
+# Returns 0 if $1 >= $2 (dot-separated version strings)
+version_gte() {
+    local IFS=.
+    local i a=($1) b=($2)
+    for ((i=0; i<${#b[@]}; i++)); do
+        local va=${a[i]:-0}
+        local vb=${b[i]:-0}
+        if (( va > vb )); then return 0; fi
+        if (( va < vb )); then return 1; fi
+    done
+    return 0
+}
+
 # ── Main ───────────────────────────────────────────────────────────
 printf "\n${BOLD}FrameForge – Dependency Check${NC}\n"
 printf "Platform: %s\n\n" "$PLATFORM"
@@ -212,9 +228,20 @@ printf "Platform: %s\n\n" "$PLATFORM"
 [ "$PLATFORM" = "windows" ] && refresh_windows_path
 
 # ── Go ──
+need_go=false
 if command -v go &>/dev/null; then
-    ok "Go $(go version 2>&1 | awk '{print $3}')"
+    go_ver="$(go version 2>&1 | awk '{print $3}' | sed 's/^go//')"
+    if version_gte "$go_ver" "$MIN_GO_VERSION"; then
+        ok "Go go${go_ver}"
+    else
+        warn "Go ${go_ver} found but ${MIN_GO_VERSION}+ is required"
+        need_go=true
+    fi
 else
+    need_go=true
+fi
+
+if [ "$need_go" = true ]; then
     install_go
     # Re-check
     if command -v go &>/dev/null; then
