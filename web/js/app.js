@@ -17,6 +17,7 @@ const app = {
     dirHandle: null,       // FileSystemDirectoryHandle from showDirectoryPicker()
 
     SNAP_THRESHOLD: 0.025, // ~2.5% of timeline for magnetic snap
+    _justDragged: false,
 
     // ---- Initialization ----
     init() {
@@ -25,6 +26,7 @@ const app = {
         this.bindRangeHandles();
         this.bindFrameInputs();
         this.bindResolutionInputs();
+        this.bindTimelineHover();
         this.loadDefaultOutputPath();
     },
 
@@ -217,6 +219,71 @@ const app = {
         marker.style.left = (this.playheadRatio * track.offsetWidth) + 'px';
     },
 
+    // ---- Timeline Hover & Click-to-Seek ----
+    bindTimelineHover() {
+        const wrapper = document.getElementById('timelineInteractive');
+        const strip = document.getElementById('thumbnailStrip');
+        const track = document.getElementById('rangeTrack');
+        const hoverLine = document.getElementById('hoverLine');
+
+        const getRatio = (e) => {
+            const rect = track.getBoundingClientRect();
+            return Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        };
+
+        const showHoverLine = (ratio) => {
+            hoverLine.style.left = (ratio * track.offsetWidth) + 'px';
+            hoverLine.classList.add('visible');
+        };
+
+        const hideHoverLine = () => {
+            hoverLine.classList.remove('visible');
+        };
+
+        strip.addEventListener('pointermove', (e) => {
+            if (this.dragging) return;
+            showHoverLine(getRatio(e));
+        });
+
+        strip.addEventListener('pointerleave', (e) => {
+            if (e.relatedTarget && wrapper.contains(e.relatedTarget)) return;
+            hideHoverLine();
+        });
+
+        track.addEventListener('pointermove', (e) => {
+            if (this.dragging) return;
+            showHoverLine(getRatio(e));
+        });
+
+        track.addEventListener('pointerleave', (e) => {
+            if (e.relatedTarget && wrapper.contains(e.relatedTarget)) return;
+            hideHoverLine();
+        });
+
+        wrapper.addEventListener('pointerleave', () => {
+            hideHoverLine();
+        });
+
+        strip.addEventListener('click', (e) => {
+            if (!this.videoInfo || this.dragging) return;
+            this.seekToRatio(getRatio(e));
+        });
+
+        track.addEventListener('click', (e) => {
+            if (!this.videoInfo || this._justDragged) return;
+            if (e.target.closest('.range-handle')) return;
+            this.seekToRatio(getRatio(e));
+        });
+    },
+
+    seekToRatio(ratio) {
+        const player = document.getElementById('videoPlayer');
+        if (!player.duration) return;
+        player.currentTime = ratio * player.duration;
+        this.playheadRatio = ratio;
+        this.updatePlayheadMarker();
+    },
+
     // ---- Range Handles (with magnetic snap) ----
     bindRangeHandles() {
         const track = document.getElementById('rangeTrack');
@@ -251,6 +318,9 @@ const app = {
                 this.endRatio = Math.max(ratio, this.startRatio + 0.005);
             }
             this.updateRange();
+
+            const hoverLine = document.getElementById('hoverLine');
+            if (hoverLine) hoverLine.classList.remove('visible');
         });
 
         document.addEventListener('pointerup', () => {
@@ -262,6 +332,9 @@ const app = {
                 document.body.style.userSelect = '';
                 this.syncFrameInputs();
                 this.updateFpsHint();
+
+                this._justDragged = true;
+                requestAnimationFrame(() => { this._justDragged = false; });
             }
         });
     },

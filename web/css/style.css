@@ -321,6 +321,10 @@ body {
     margin-bottom: 20px;
 }
 
+.timeline-interactive {
+    position: relative;
+}
+
 .thumbnail-strip {
     display: flex;
     gap: 2px;
@@ -329,6 +333,7 @@ body {
     margin-bottom: 8px;
     height: 56px;
     background: var(--bg-elevated);
+    cursor: pointer;
 }
 
 .thumbnail-strip img {
@@ -399,6 +404,22 @@ body {
     opacity: 0.85;
     border-radius: 1px;
     transition: left 80ms linear;
+}
+
+.hover-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--text-secondary);
+    opacity: 0;
+    z-index: 3;
+    pointer-events: none;
+    transition: opacity 100ms ease;
+}
+
+.hover-line.visible {
+    opacity: 0.6;
 }
 
 .range-inputs {
