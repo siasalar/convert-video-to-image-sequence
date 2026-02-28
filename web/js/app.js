@@ -872,16 +872,29 @@ const app = {
         if (!evt) return;
         this._pendingComplete = null;
 
+        const wantZip = document.getElementById('zipCheck').checked;
+
+        // Always capture the real output path from the server
+        if (evt.outputPath) {
+            this.outputPath = evt.outputPath;
+        }
+
         if (this.dirHandle && evt.files && evt.files.length > 0) {
             await this.writeFilesToDirectory(evt.files);
             document.getElementById('openFolderBtn').classList.add('hidden');
         } else {
-            this.outputPath = evt.outputPath || document.getElementById('outputPath').value;
+            if (!this.outputPath) {
+                this.outputPath = document.getElementById('outputPath').value;
+            }
             document.getElementById('progressSection').classList.add('hidden');
             document.getElementById('completeSection').classList.remove('hidden');
             document.getElementById('completeMessage').textContent =
                 'Files saved to: ' + this.outputPath;
             document.getElementById('openFolderBtn').classList.remove('hidden');
+        }
+
+        if (wantZip) {
+            this.downloadZip();
         }
     },
 
@@ -941,13 +954,19 @@ const app = {
     },
 
     async openOutputDir() {
+        const path = this.outputPath;
+        if (!path || path === '__browser__') return;
         try {
             await fetch('/api/open-dir', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ path: this.outputPath }),
+                body: JSON.stringify({ path }),
             });
         } catch { /* ignore */ }
+    },
+
+    downloadZip() {
+        window.location.href = '/api/output/zip';
     },
 
     // ---- Navigation ----

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"archive/zip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -27,11 +28,12 @@ var videoExts = map[string]bool{
 
 // Handler holds server state and implements HTTP handlers.
 type Handler struct {
-	tempDir  string
-	mu       sync.Mutex
-	video    *model.VideoInfo
-	thumbs   []string
-	cancelFn context.CancelFunc
+	tempDir      string
+	mu           sync.Mutex
+	video        *model.VideoInfo
+	thumbs       []string
+	cancelFn     context.CancelFunc
+	lastOutputDir string
 }
 
 func New(tempDir string) *Handler {
@@ -51,6 +53,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/open-dir", h.handleOpenDir)
 	mux.HandleFunc("POST /api/pick-folder", h.handlePickFolder)
 	mux.HandleFunc("GET /api/output/file", h.handleOutputFile)
+	mux.HandleFunc("GET /api/output/zip", h.handleOutputZip)
 }
 
 // handleUpload receives a multipart video file and stores it in tempDir.
@@ -169,14 +172,14 @@ func (h *Handler) handleConvert(w http.ResponseWriter, r *http.Request) {
 
 	req.VideoPath = info.Path
 
-	// Browser mode: server writes to temp, browser downloads and writes to user's folder
+	// Always convert to a staging directory first (for ZIP support).
+	// In browser mode, JS downloads from here. In server mode, we copy to the user's dir after.
 	browserMode := req.OutputDir == "__browser__"
-	if browserMode {
-		outDir := filepath.Join(h.tempDir, "browser_output")
-		os.RemoveAll(outDir)
-		os.MkdirAll(outDir, 0o755)
-		req.OutputDir = outDir
-	}
+	userOutputDir := req.OutputDir
+	stagingDir := filepath.Join(h.tempDir, "browser_output")
+	os.RemoveAll(stagingDir)
+	os.MkdirAll(stagingDir, 0o755)
+	req.OutputDir = stagingDir
 
 	// SSE headers
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -217,21 +220,41 @@ func (h *Handler) handleConvert(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Store staging dir for the ZIP endpoint
+	h.mu.Lock()
+	h.lastOutputDir = stagingDir
+	h.mu.Unlock()
+
 	completeEvt := model.ProgressEvent{
-		Type:       "complete",
-		Percent:    100,
-		Message:    "Conversion complete!",
-		OutputPath: req.OutputDir,
+		Type:    "complete",
+		Percent: 100,
+		Message: "Conversion complete!",
 	}
 
-	// In browser mode, include list of generated files so JS can download them
 	if browserMode {
-		entries, _ := os.ReadDir(req.OutputDir)
+		completeEvt.OutputPath = stagingDir
+		// Include list of generated files so JS can download them
+		entries, _ := os.ReadDir(stagingDir)
 		for _, e := range entries {
 			if !e.IsDir() {
 				completeEvt.Files = append(completeEvt.Files, e.Name())
 			}
 		}
+	} else {
+		// Copy converted files from staging to user's chosen directory
+		os.MkdirAll(userOutputDir, 0o755)
+		entries, _ := os.ReadDir(stagingDir)
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			src := filepath.Join(stagingDir, e.Name())
+			dst := filepath.Join(userOutputDir, e.Name())
+			if data, err := os.ReadFile(src); err == nil {
+				os.WriteFile(dst, data, 0o644)
+			}
+		}
+		completeEvt.OutputPath = userOutputDir
 	}
 
 	sendEvent(completeEvt)
@@ -396,6 +419,47 @@ func (h *Handler) handleOutputFile(w http.ResponseWriter, r *http.Request) {
 	}
 	filePath := filepath.Join(h.tempDir, "browser_output", name)
 	http.ServeFile(w, r, filePath)
+}
+
+// handleOutputZip streams all converted files as a ZIP archive.
+func (h *Handler) handleOutputZip(w http.ResponseWriter, r *http.Request) {
+	h.mu.Lock()
+	outDir := h.lastOutputDir
+	h.mu.Unlock()
+
+	if outDir == "" {
+		http.Error(w, "No conversion output available", http.StatusNotFound)
+		return
+	}
+
+	entries, err := os.ReadDir(outDir)
+	if err != nil {
+		http.Error(w, "No output files found", http.StatusNotFound)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="frames.zip"`)
+
+	zw := zip.NewWriter(w)
+	defer zw.Close()
+
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		f, err := os.Open(filepath.Join(outDir, e.Name()))
+		if err != nil {
+			continue
+		}
+		fw, err := zw.Create(e.Name())
+		if err != nil {
+			f.Close()
+			continue
+		}
+		io.Copy(fw, f)
+		f.Close()
+	}
 }
 
 func jsonOK(w http.ResponseWriter, data any) {

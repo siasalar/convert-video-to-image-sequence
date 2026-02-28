@@ -141,10 +141,10 @@
                 <div class="setting-card">
                     <h3 class="setting-label">Quality</h3>
                     <div class="slider-group">
-                        <input type="range" id="quality" min="1" max="100" value="90" class="slider" oninput="app.updateQualityLabel()">
+                        <input type="range" id="quality" min="1" max="100" value="100" class="slider" oninput="app.updateQualityLabel()">
                         <div class="slider-labels">
                             <span>Smaller</span>
-                            <span class="slider-value" id="qualityValue">90%</span>
+                            <span class="slider-value" id="qualityValue">100%</span>
                             <span>Better</span>
                         </div>
                     </div>
@@ -209,6 +209,16 @@
                 <div class="export-field export-field-sm">
                     <label class="setting-label">File Prefix</label>
                     <input type="text" id="filePrefix" class="input-field" value="frame" placeholder="frame">
+                </div>
+                <div class="export-field export-field-zip">
+                    <label class="setting-label">&nbsp;</label>
+                    <label class="zip-toggle">
+                        <input type="checkbox" id="zipCheck">
+                        <span class="zip-toggle-box">
+                            <svg viewBox="0 0 16 16" fill="none" width="12" height="12"><path d="M3.5 8.5l3 3 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </span>
+                        <span class="zip-toggle-label">ZIP</span>
+                    </label>
                 </div>
             </div>
 
